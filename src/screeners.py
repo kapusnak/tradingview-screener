@@ -2,12 +2,11 @@
 TradingView scanner queries defined in code (not loaded from your TradingView account).
 
 The TradingView *website* lets you save screeners under your login, but this project does
-not use those URLs or your username. It calls TradingView's scanner HTTP API via the
-`tradingview-screener` library: each function below builds a Query (markets, filters,
-columns) in Python.
+not use those URLs or your username. It calls TradingView's scanner HTTP API via
+``src.tv_query``: each function below builds a Query (markets, filters, columns) in Python.
 
-To add another screener, copy a function below, map UI rules to fields from the
-library's field list, and register it in ``src/run.py``.
+To add another screener, copy a function below, map UI rules to scanner field names,
+and register it in ``src/run.py``.
 """
 
 from __future__ import annotations
@@ -17,7 +16,8 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 import pandas as pd
-from tradingview_screener import Query, col
+
+from src.tv_query import Query, col
 
 logger = logging.getLogger(__name__)
 

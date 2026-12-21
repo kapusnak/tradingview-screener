@@ -10,13 +10,13 @@ A **separate weekday-morning job** (`python -m src.morning_run`) sends three hig
 
 What happens instead:
 
-- Each “screener” in this repo is a **Python function** in [`src/screeners.py`](src/screeners.py) that builds a **`Query()`** (market, `.where(...)` filters, `.select(...)` columns, `.order_by`, `.limit`).
+- Each “screener” in this repo is a **Python function** in [`src/screeners.py`](src/screeners.py) that builds a **`Query()`** (market, `.where(...)` filters, `.select(...)` columns, `.order_by`, `.limit`) using the in-repo client in [`src/tv_query.py`](src/tv_query.py).
 - This project includes **Big Volume**, **10% Up**, **Weekly Gainer**, and **Strong Fresh Names**, defined in code to mirror your TradingView rules (still not loaded from the website).
 
 **How to add or tweak a screener:**
 
 1. In TradingView, **write down every rule** for the new idea.
-2. Map each rule to a **field name** in the [stock field list](https://shner-elmo.github.io/TradingView-Screener/fields/stocks.html).
+2. Map each rule to a **scanner field name** (same names as in the TradingView UI Network tab on the screener page, e.g. `close`, `relative_volume`, `Perf.W`).
 3. In `src/screeners.py`, add a function (copy an existing one) with `.set_markets(...)`, `.where(...)`, `.select(...)`, etc.
 4. In [`src/run.py`](src/run.py), append it to **`SCREENER_REGISTRY`**.
 
@@ -184,7 +184,7 @@ Full list with placeholders: [.env.example](.env.example).
 ## Troubleshooting
 
 - **403 on Sheets**: Share the spreadsheet with the service account email as Editor; wait a minute and retry.
-- **Wrong or empty scanner results**: Edit filters in `src/screeners.py`. Lower `.limit()` if you suspect throttling; see [TradingView-Screener fields](https://shner-elmo.github.io/TradingView-Screener/fields/stocks.html).
+- **Wrong or empty scanner results**: Edit filters in `src/screeners.py`. Lower `.limit()` if you suspect throttling. Field names are TradingView scanner columns (inspect an existing function or the screener request in the browser Network tab).
 - **SMTP / Gmail**: Use an [App Password](https://support.google.com/accounts/answer/185833) (not your normal password), `smtp.gmail.com`, port `587`. For port `465`, the code uses implicit TLS (`SMTP_SSL`).
 - **Idempotency**: With `SHEET_LAYOUT=log`, a second run on the same calendar day **removes existing rows for that `run_date`** in the log tab, then appends the new result set. With `daily`, the tab for that date is **cleared and rewritten**.
 - **Morning charts 404 from StockCharts / Finviz**: the image endpoints require a browser `User-Agent` (already set in code). If fetches start failing, open the saved UI / quote URLs in a browser to confirm they still render.
@@ -192,4 +192,4 @@ Full list with placeholders: [.env.example](.env.example).
 
 ## Customize screeners
 
-Edit `src/screeners.py` (the `Query` inside each function) and the **`SCREENER_REGISTRY`** list in `src/run.py`. Field names: [TradingView-Screener fields](https://shner-elmo.github.io/TradingView-Screener/fields/stocks.html).
+Edit `src/screeners.py` (the `Query` inside each function) and the **`SCREENER_REGISTRY`** list in `src/run.py`. The `Query` / `col` helpers live in [`src/tv_query.py`](src/tv_query.py).

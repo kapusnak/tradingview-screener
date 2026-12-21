@@ -9,7 +9,6 @@ description = "TradingView screener results to Google Sheets and email (Railway 
 readme = "README.md"
 requires-python = ">=3.9"
 dependencies = [
-    "tradingview-screener>=3.0",
     "pandas>=2.0",
     "pandas_market_calendars>=4.4",
     "gspread>=6.0",

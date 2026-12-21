@@ -4,6 +4,7 @@
 
 - `pyproject.toml` — dependencies and packaging (`src` package).
 - `src/config.py` — environment variables and settings.
+- `src/tv_query.py` — TradingView scanner HTTP client (`Query`, `col`).
 - `src/screeners.py` — TradingView `Query` wrappers per screener.
 - `src/sheet_client.py` — gspread: log tab or daily worksheet, idempotent write.
 - `src/email_client.py` — HTML summary via SMTP.
@@ -13,7 +14,7 @@
 
 ## Dependencies
 
-- `tradingview-screener`, `pandas`, `gspread`, `google-auth`, `python-dotenv`.
+- `pandas`, `gspread`, `google-auth`, `python-dotenv` (scanner HTTP uses stdlib `urllib`).
 
 ## Data flow
 
