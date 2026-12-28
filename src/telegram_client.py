@@ -64,8 +64,11 @@ def _fmt_rel_vol(value: object) -> str:
 
 
 # Per-screener change column: (scanner field, Telegram header).
+# Weekly Gainer shows 1-week performance; Strong Fresh Names shows open-to-close
+# (``change_from_open``), not close vs previous close (``change``).
 _SCREENER_CHG_COLUMN: dict[str, tuple[str, str]] = {
     "weekly_20pct_gainers": ("Perf.W", "W Chg %"),
+    "strong_fresh_names": ("change_from_open", "Chg %"),
 }
 
 
