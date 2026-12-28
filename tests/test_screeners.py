@@ -93,7 +93,8 @@ def test_strong_fresh_names_uses_ipo_and_sma_filters(monkeypatch) -> None:
     captured = _capture_post(monkeypatch)
     name, _df = screeners.run_strong_fresh_names_screener()
     assert name == "strong_fresh_names"
-    filters = captured["body"]["filter"]
+    body = captured["body"]
+    filters = body["filter"]
     assert {"left": "change_from_open", "operation": "greater", "right": 0} in filters
     assert {"left": "close", "operation": "greater", "right": 10} in filters
     assert {"left": "SMA50", "operation": "less", "right": "close"} in filters
@@ -102,7 +103,22 @@ def test_strong_fresh_names_uses_ipo_and_sma_filters(monkeypatch) -> None:
     assert {"left": "EMA10", "operation": "less", "right": "close"} in filters
     ipo = next(f for f in filters if f["left"] == "ipo_offer_date")
     assert ipo["operation"] == "egreater"
+    # Same pattern as Weekly Gainer (sort by the displayed change metric, desc).
+    assert body["sort"]["sortBy"] == "change_from_open"
+    assert body["sort"]["sortOrder"] == "desc"
+    assert body["columns"] == list(screeners.STRONG_FRESH_NAMES_OUTPUT_FIELDS)
+    assert "change_from_open" in body["columns"]
+    assert "change" in body["columns"]
+
+
+def test_other_screeners_keep_original_sort(monkeypatch) -> None:
+    captured = _capture_post(monkeypatch)
+    screeners.run_big_volume_screener()
     assert captured["body"]["sort"]["sortBy"] == "relative_volume"
+    captured = _capture_post(monkeypatch)
+    screeners.run_ten_percent_up_screener()
+    assert captured["body"]["sort"]["sortBy"] == "change"
+    assert captured["body"]["columns"] == list(screeners.STANDARD_SCANNER_OUTPUT_FIELDS)
 
 
 def test_weekly_screener_skips_when_not_friday(monkeypatch) -> None:

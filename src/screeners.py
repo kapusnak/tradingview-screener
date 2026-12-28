@@ -86,6 +86,12 @@ WEEKLY_20PCT_CALENDAR_TZ = ZoneInfo("Europe/Prague")
 # Include weekly performance in API output (Telegram shows ``Perf.W`` as "W Chg %").
 WEEKLY_20PCT_OUTPUT_FIELDS: tuple[str, ...] = STANDARD_SCANNER_OUTPUT_FIELDS + ("Perf.W",)
 
+# Open-to-close % (scanner ``change_from_open`` = (close − open) / open × 100).
+# Telegram shows this as "Chg %" for Strong Fresh Names, not close vs previous close.
+STRONG_FRESH_NAMES_OUTPUT_FIELDS: tuple[str, ...] = STANDARD_SCANNER_OUTPUT_FIELDS + (
+    "change_from_open",
+)
+
 
 def _prague_calendar_date() -> date:
     return datetime.now(WEEKLY_20PCT_CALENDAR_TZ).date()
@@ -265,7 +271,10 @@ def run_strong_fresh_names_screener() -> tuple[str, pd.DataFrame]:
       - EMA(10) < Price → ``EMA10`` < ``close``
       - Avg vol, 10D > 500K → ``average_volume_10d_calc`` > 500_000
 
-    Sort like the screenshot request: ``relative_volume`` descending for the current day.
+    **Sort / Telegram Chg %:** same pattern as **Weekly Gainer** (``Perf.W`` desc):
+    order by the change metric shown in the table. For this list that is
+    ``change_from_open`` descending — (close − open) / open × 100, not close vs
+    previous close (``change``). Other screeners keep ``change`` / Rel Volume.
     """
     three_years_ago_ts = int(
         (pd.Timestamp.now(tz="UTC").tz_localize(None) - pd.DateOffset(years=3)).timestamp()
@@ -285,9 +294,9 @@ def run_strong_fresh_names_screener() -> tuple[str, pd.DataFrame]:
     q = (
         Query()
         .set_markets("america")
-        .select(*STANDARD_SCANNER_OUTPUT_FIELDS)
+        .select(*STRONG_FRESH_NAMES_OUTPUT_FIELDS)
         .where(*filters)
-        .order_by("relative_volume", ascending=False)
+        .order_by("change_from_open", ascending=False)
         .limit(_DEFAULT_LIMIT)
     )
     return _run_query("strong_fresh_names", q)
