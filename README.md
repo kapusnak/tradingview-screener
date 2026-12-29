@@ -54,7 +54,7 @@ python -m src.run --dry-run --force   # fetch + print summary; skip Sheets/email
 python -m src.run --force             # send now (needs an output channel)
 ```
 
-Morning StockCharts job (fetch three PNGs; `--force` skips the 07:00 weekday window):
+Morning StockCharts job (fetch three PNGs; `--force` skips the Prague weekday-hour window):
 
 ```bash
 python -m src.morning_run --dry-run --force
@@ -107,7 +107,7 @@ Optional check: one-off `python -m src.run --force` (or `EVENING_FORCE=1` for th
 
 ## Morning charts ($NASI + $VIX + QQQ)
 
-Every **Monday–Friday at 07:00 Europe/Prague**, a second Railway cron fetches three chart images and sends **only those files** to the same Telegram chat (tiny captions `$NASI`, `$VIX`, `QQQ`), as one document album in that order. Saturday and Sunday: **no message**. Charts show the previous US session’s close (Monday morning → Friday’s close).
+Every **Monday–Friday at `MORNING_SEND_HOUR` Europe/Prague** (default **09:00**), a second Railway cron fetches three chart images and sends **only those files** to the same Telegram chat (tiny captions `$NASI`, `$VIX`, `QQQ`), as one document album in that order. Saturday and Sunday: **no message**. Charts show the previous US session’s close (Monday morning → Friday’s close).
 
 This job does **not** run the evening TradingView scanners. There is **no GitHub Actions schedule** for it (no GitHub secrets to add). Evening cron is documented under [Evening scanner](#evening-scanner-30-minutes-before-nyse-close).
 
@@ -128,7 +128,7 @@ python -m src.morning_run --dry-run --force   # fetch + print sizes, no Telegram
 python -m src.morning_run --force             # send now (needs Telegram env)
 ```
 
-Without `--force`, the process exits 0 unless it is **Mon–Fri 07:00–07:59** in Europe/Prague. Either way the process **exits** when finished (required for Railway cron).
+Without `--force`, the process exits 0 unless it is **Mon–Fri** in the configured Prague hour (`MORNING_SEND_HOUR`, default 09:00–09:59). Either way the process **exits** when finished (required for Railway cron).
 
 ### Railway setup (one extra cron service)
 
@@ -140,18 +140,21 @@ The evening service Dockerfile `CMD` stays `python -m src.run`. This repo does n
    ```text
    python -m src.morning_run
    ```
-4. Set its **cron schedule** to this single UTC expression (weekdays, two hours so CET and CEST both hit 07:00 Prague):
+4. Set its **cron schedule** to this single UTC expression (every hour, Monday–Friday UTC):
    ```text
-   0 5,6 * * 1-5
+   0 * * * 1-5
    ```
-   | Slot | UTC | Prague |
-   | --- | --- | --- |
-   | CEST (UTC+2) | 05:00 | 07:00 Mon–Fri |
-   | CET (UTC+1) | 06:00 | 07:00 Mon–Fri |
-5. Evening start command stays `python -m src.run`; evening cron is `30 16,17,19,20 * * 1-5` (see [Evening scanner](#evening-scanner-30-minutes-before-nyse-close)).
-6. Optional check: on the morning service, run a one-off with `python -m src.morning_run --force` (or set `MORNING_FORCE=1` for that one deploy). Confirm three PNG documents arrive, then remove the force flag.
+   Railway cron is UTC-only. Firing every weekday hour means you never edit this schedule for DST or for a later send-time change. The Python guard converts “now” to **Europe/Prague** and sends **only** when that local hour equals `MORNING_SEND_HOUR`.
+5. Set **`MORNING_SEND_HOUR=9`** on this morning service (Prague local hour, 0–23; default is already 9 if unset). To move the send later, change **only this variable** — not the cron, and not a UTC conversion. Example: `7` → 07:00 Prague year-round; `9` → 09:00 Prague year-round.
+6. Evening start command stays `python -m src.run`; evening cron is `30 16,17,19,20 * * 1-5` (see [Evening scanner](#evening-scanner-30-minutes-before-nyse-close)).
+7. Optional check: on the morning service, run a one-off with `python -m src.morning_run --force` (or set `MORNING_FORCE=1` for that one deploy). Confirm three PNG documents arrive, then **remove `MORNING_FORCE`**. With hourly cron, leaving force on would send on every weekday hour.
 
-The Python job **no-ops** (exit 0, no Telegram) when it is Saturday or Sunday in Europe/Prague, or when local Prague time is not 07:00–07:59 (the extra DST slot). So only one of the two UTC firings sends.
+The Python job **no-ops** (exit 0, no Telegram, no chart fetch) when it is Saturday or Sunday in Europe/Prague, or when local Prague time is not the configured hour. Extra hourly UTC firings are cheap skips. EU DST switches are Sundays, so weekdays never double-send on the autumn fallback.
+
+| `MORNING_SEND_HOUR` | CEST (UTC+2) fires | CET (UTC+1) fires | Prague send |
+| --- | --- | --- | --- |
+| `9` (default) | 07:00 UTC | 08:00 UTC | 09:00 Mon–Fri |
+| `7` | 05:00 UTC | 06:00 UTC | 07:00 Mon–Fri |
 
 ## Environment variables
 
@@ -170,6 +173,8 @@ For a **normal** run you need **at least one** of: Sheets (ID + service account)
 | `TRADINGVIEW_SCREENERS` | no | Optional JSON for future dynamic screeners |
 | `LOG_LEVEL` | no | e.g. `INFO`, `DEBUG` |
 | `DRY_RUN` | no | `1` / `true` skips all outputs (like `--dry-run`) |
+| `MORNING_SEND_HOUR` | no (morning job) | Prague local hour `0`–`23` for weekday charts (default `9`). Do not convert to UTC. |
+| `MORNING_FORCE` | no (morning job) | `1` / `true` ignores the Prague weekday-hour window (tests only). **Remove it** on the hourly Railway cron or every weekday hour will send. |
 
 Full list with placeholders: [.env.example](.env.example).
 
@@ -179,7 +184,7 @@ Full list with placeholders: [.env.example](.env.example).
 2. In **Variables**, add the secrets you use (e.g. Telegram only: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`). For Google, paste the full JSON into `GOOGLE_SERVICE_ACCOUNT_JSON`.
 3. Add a **Cron** service or scheduled job (per Railway’s current UI): same image, start command **`python -m src.run`** (already the Dockerfile `CMD`; override only if you use a different entry). Schedule **`30 16,17,19,20 * * 1-5`** (UTC weekdays). The process sends only 30 minutes before that day’s NYSE close; extra DST/early-close slots and US holidays no-op. Telegram is also skipped Sat–Sun in code (Europe/Prague), and **Weekly Gainer** runs **Friday only**.
 4. Optional: set `DRY_RUN=1` once to verify the container starts without writing to any output channel.
-5. For the **morning charts**, follow [Morning charts](#morning-charts-nasi--vix--qqq): add **one** extra Cron service with start command **`python -m src.morning_run`** and schedule **`0 5,6 * * 1-5`**. Evening start command stays `python -m src.run`.
+5. For the **morning charts**, follow [Morning charts](#morning-charts-nasi--vix--qqq): add **one** extra Cron service with start command **`python -m src.morning_run`**, schedule **`0 * * * 1-5`**, and set **`MORNING_SEND_HOUR=9`**. Evening start command stays `python -m src.run`.
 
 ## Troubleshooting
 
@@ -189,6 +194,7 @@ Full list with placeholders: [.env.example](.env.example).
 - **Idempotency**: With `SHEET_LAYOUT=log`, a second run on the same calendar day **removes existing rows for that `run_date`** in the log tab, then appends the new result set. With `daily`, the tab for that date is **cleared and rewritten**.
 - **Morning charts 404 from StockCharts / Finviz**: the image endpoints require a browser `User-Agent` (already set in code). If fetches start failing, open the saved UI / quote URLs in a browser to confirm they still render.
 - **Evening scanner skipped** in logs: expected on the extra UTC cron slots, US holidays, and weekends. A send happens only in `[NYSE close − 30 minutes, close)`. Use `--force` / `EVENING_FORCE=1` for a manual test.
+- **Morning charts skipped** in logs: expected on every weekday UTC hour that is not `MORNING_SEND_HOUR` in Europe/Prague, and on Prague weekends. A send happens once per weekday at that Prague hour. Use `--force` / `MORNING_FORCE=1` for a manual test, then remove it.
 
 ## Customize screeners
 
