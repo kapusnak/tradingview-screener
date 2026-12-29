@@ -1,9 +1,10 @@
 """Weekday morning job: $NASI + $VIX + QQQ chart PNGs → Telegram.
 
 Separate from the evening TradingView scanner (``python -m src.run``). Sends only
-three PNG documents, nothing else. Schedule: Monday–Friday 07:00 Europe/Prague
-(DST-safe via Railway cron ``0 5,6 * * 1-5`` UTC plus a local-time guard).
-Weekends are a no-op. The process always exits (Railway cron requirement).
+three PNG documents, nothing else. Schedule: Monday–Friday at
+``MORNING_SEND_HOUR`` (default 9) Europe/Prague. Railway cron is UTC-only, so
+the service uses ``0 * * * 1-5`` (every hour, weekdays) plus a local-time
+guard. Weekends are a no-op. The process always exits (Railway cron requirement).
 """
 
 from __future__ import annotations
@@ -23,8 +24,10 @@ from src.telegram_client import TelegramDocument, send_chart_documents
 logger = logging.getLogger(__name__)
 
 PRAGUE_TZ = ZoneInfo("Europe/Prague")
-# 07:00–07:59 Prague: covers 07:00 plus typical scheduler delay.
-TARGET_HOUR = 7
+# Prague local hour (0–23). Railway cron fires every weekday hour UTC; this
+# guard sends only in this hour. Change MORNING_SEND_HOUR in Railway — no cron
+# or DST math.
+DEFAULT_SEND_HOUR = 9
 
 
 def _env_flag(name: str) -> bool:
@@ -34,14 +37,39 @@ def _env_flag(name: str) -> bool:
     return raw.strip().lower() in ("1", "true", "yes", "on")
 
 
-def should_send_morning_charts(now: datetime, *, force: bool = False) -> tuple[bool, str]:
+def morning_send_hour(raw: Optional[str] = None) -> int:
+    """Prague local hour to send charts. Reads ``MORNING_SEND_HOUR`` when ``raw`` is omitted."""
+    if raw is None:
+        raw = os.environ.get("MORNING_SEND_HOUR")
+    if raw is None or not str(raw).strip():
+        return DEFAULT_SEND_HOUR
+    text = str(raw).strip()
+    try:
+        hour = int(text, 10)
+    except ValueError as e:
+        raise ValueError(
+            f"MORNING_SEND_HOUR must be an integer 0-23 (Prague local hour), got {text!r}"
+        ) from e
+    if hour < 0 or hour > 23:
+        raise ValueError(
+            f"MORNING_SEND_HOUR must be an integer 0-23 (Prague local hour), got {hour}"
+        )
+    return hour
+
+
+def should_send_morning_charts(
+    now: datetime,
+    *,
+    force: bool = False,
+    send_hour: Optional[int] = None,
+) -> tuple[bool, str]:
     """
     Whether this run should send charts.
 
-    Railway cron ``0 5,6 * * 1-5`` fires twice on weekdays (05:00 and 06:00 UTC)
-    so 07:00 Prague is hit in both CET and CEST. This guard:
+    Railway cron ``0 * * * 1-5`` fires every hour on UTC weekdays. This guard:
     - skips Saturday and Sunday in Europe/Prague entirely
-    - skips the DST slot that is not 07:xx Prague
+    - sends only when the Prague local hour equals ``MORNING_SEND_HOUR``
+      (default 9), so CET and CEST both hit the configured Prague hour
     ``force`` is for local tests only.
     """
     if now.tzinfo is None:
@@ -50,13 +78,16 @@ def should_send_morning_charts(now: datetime, *, force: bool = False) -> tuple[b
     stamp = local.strftime("%A %Y-%m-%d %H:%M %Z")
     if force:
         return True, f"forced send ({stamp})"
+    target = morning_send_hour() if send_hour is None else send_hour
+    window = f"{target:02d}:00–{target:02d}:59"
     if local.weekday() >= 5:
         return False, f"weekend in Europe/Prague ({stamp}); no morning charts"
-    if local.hour != TARGET_HOUR:
+    if local.hour != target:
         return False, (
-            f"outside 07:00–07:59 Europe/Prague ({stamp}); other DST cron slot"
+            f"outside {window} Europe/Prague ({stamp}); "
+            f"hourly cron slot waiting for MORNING_SEND_HOUR={target}"
         )
-    return True, f"weekday morning window ({stamp})"
+    return True, f"weekday morning window ({stamp}); MORNING_SEND_HOUR={target}"
 
 
 def _configure_logging(level_name: str) -> None:
@@ -81,7 +112,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="Ignore the Mon–Fri 07:00 Europe/Prague window (manual tests)",
+        help="Ignore the Mon–Fri MORNING_SEND_HOUR Europe/Prague window (manual tests)",
     )
     args = parser.parse_args(argv)
 
